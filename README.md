@@ -24,7 +24,8 @@ IFC-Ausmaß misst jede Öffnung in der Geometrie und wendet die Regel an, die du
 - **Positionen vorschlagen** aus Bauteilart, Material und Dicke. Regel, Nummer, Text und Wandseite änderst du mit einem Klick.
 - **Aufmaßblatt je Wand:** bemaßte Ansicht mit Maßkette. Schraffiert ist hohl für voll, durchkreuzt ist abgezogen.
 - **Excel-Export** mit Formeln: Positionen, Aufmaß Zeile für Zeile, jede Öffnung mit Grund, Prüfhinweise und Bauteile ohne Position.
-- **ONLV-Export** nach ÖNORM A 2063 (Ausgabe 2021) als Entwurfs-LV mit Mengen, zum Weiterarbeiten im AVA-Programm.
+- **ONLV-Export** nach ÖNORM A 2063 (Ausgabe 2021) als Entwurfs-LV mit Mengen, zum Weiterarbeiten im AVA-Programm. Ansehen und
+  vergleichen lässt sich die Datei mit dem [LV-Viewer](https://github.com/thoresenleo/lv-viewer).
 - **Modell prüfen:** falsche Bruttoflächen im IFC, doppelte Bauteile, Öffnungen neben der Wand, Exporte ohne Öffnungen.
 - **Planstand wechseln:** Positionen sichern und auf das neue Modell anwenden.
 
