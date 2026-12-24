@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!--
+  IFC-Ausmaß – Abrechnungsmengen aus IFC-Modellen. MIT, © 2026 thoresenleo
+  Source: https://github.com/thoresenleo/ifc-ausmass
+  Contains web-ifc (MPL-2.0, unchanged, source: https://github.com/ThatOpen/engine_web-ifc)
+  and three.js (MIT, © three.js authors, https://github.com/mrdoob/three.js).
+-->
+<html lang="de-AT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src blob:; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>IFC-Ausmaß</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23b8481a'/%3E%3Cpath d='M3 12h10M3 10v4M13 10v4M5 3h6v4H5z' stroke='%23fff' stroke-width='1.4' fill='none'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<header class="bar">
+  <span class="brand">IFC-Ausmaß</span>
+  <span id="file" class="file"></span>
+  <span class="grow"></span>
+  <span id="tools" class="tools" hidden>
+    <button id="save" class="btn quiet" title="Positionen und Regeln als Datei sichern, um sie bei der nächsten Planfassung wieder zu laden">Positionen sichern</button>
+    <button id="export-onlv" class="btn">ONLV exportieren</button>
+    <button id="export-xlsx" class="btn primary">Excel exportieren</button>
+  </span>
+  <button id="open" class="btn">Datei öffnen</button>
+  <input id="picker" type="file" accept=".ifc,.json" multiple hidden>
+</header>
+<div id="message" class="message" role="alert" hidden></div>
+
+<main id="start" class="start">
+  <section class="intro">
+    <h1>Dieselbe Wand hat drei Flächen.</h1>
+    <p>IFC-Dateien kennen nur brutto und netto. Abgerechnet wird dazwischen: Kleine Öffnungen zählen hohl für voll, große werden abgezogen. IFC-Ausmaß misst jede Öffnung im Modell und rechnet nach der Regel, die du je Position wählst.</p>
+    <p class="actions"><button id="open-start" class="btn primary big">IFC-Datei öffnen</button><button id="example" class="btn big">Beispielhaus laden</button></p>
+    <p class="note">Oder die Datei ins Fenster ziehen. Alles bleibt auf deinem Computer, nichts wird hochgeladen.</p>
+  </section>
+  <figure class="demo">
+    <div id="demo-sheet"></div>
+    <div class="demo-values" role="radiogroup" aria-label="Regel für die Beispielwand">
+      <button role="radio" data-rule="gross"><span>Brutto</span><b>28,00</b></button>
+      <button role="radio" data-rule="a40"><span>bis 4,0 m² hohl für voll</span><b>21,40</b></button>
+      <button role="radio" data-rule="a05" aria-checked="true"><span>bis 0,5 m² hohl für voll</span><b>18,04</b></button>
+      <button role="radio" data-rule="net"><span>Netto</span><b>17,88</b></button>
+    </div>
+    <figcaption>Wand 10,00 × 2,80 m mit vier Öffnungen. Schraffiert: hohl für voll. Durchkreuzt: abgezogen.</figcaption>
+  </figure>
+</main>
+
+<div id="busy" class="busy" hidden><p id="busy-text"></p><progress id="busy-bar" max="1"></progress></div>
+
+<main id="work" class="work" hidden>
+  <aside class="side">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-positions" aria-controls="list" aria-selected="true">Positionen</button>
+      <button role="tab" id="tab-groups" aria-controls="list">Bauteile</button>
+      <button role="tab" id="tab-notes" aria-controls="list">Hinweise</button>
+    </div>
+    <div id="list" class="list" role="tabpanel" tabindex="-1"></div>
+  </aside>
+  <section class="stage">
+    <div id="view" class="view"><div class="legend"><span class="key kept">hohl für voll</span><span class="key cut">abgezogen</span></div><button id="home" class="btn quiet small">Ganzes Modell</button></div>
+    <div id="detail" class="detail"></div>
+  </section>
+</main>
+<script>/*DATA*/</script>
+<script>/*UI*/</script>
+</body>
+</html>
