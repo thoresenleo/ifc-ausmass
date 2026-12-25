@@ -39,7 +39,7 @@ let engine = null;
 async function startWorker() {
   if (!("DecompressionStream" in window)) throw new Error("Dieser Browser ist zu alt. Bitte Edge, Chrome, Firefox oder Safari aktualisieren.");
   engine ??= Promise.all([unpack(EMBED.worker), unpack(EMBED.wasm)]).then(([code, wasm]) => ({
-    code: URL.createObjectURL(new Blob([code], { type: "text/javascript" })), wasm: URL.createObjectURL(new Blob([wasm], { type: "application/wasm" })) }));
+    code: URL.createObjectURL(new Blob([code], { type: "text/javascript" })), wasm: new Blob([wasm], { type: "application/wasm" }) }));
   const { code, wasm } = await engine;
   worker?.terminate();
   worker = new Worker(code);

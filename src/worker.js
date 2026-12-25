@@ -8,7 +8,11 @@ self.onmessage = async ({ data }) => {
   try {
     if (!api) {
       const next = new IfcAPI();
-      await next.Init(() => data.wasm, true);
+      // The URL has to be made here: opened by double click (file://), the page and this worker
+      // count as different origins, and Chrome refuses a blob URL that the page created.
+      const wasm = URL.createObjectURL(data.wasm);
+      await next.Init(() => wasm, true);
+      URL.revokeObjectURL(wasm);
       next.SetLogLevel(LogLevel.LOG_LEVEL_OFF);
       api = next;
     }
