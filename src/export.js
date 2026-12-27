@@ -33,6 +33,8 @@ export function reason(opening, line, position) {
 }
 
 export function workbook({ model, fileName, positions, elementsOf, version, now = new Date() }) {
+  const double = doubleNumbers(positions);
+  if (double.length) throw new Error(double.join(" "));
   const measured = positions.map((p) => ({ p, rule: RULES[p.rule], elements: elementsOf(p) })).map((m) => ({ ...m, ...measurePosition(m.p, m.elements), other: compare(m.p, m.elements) }));
   const lines = [], openings = [];
   for (const { p, rule, lines: list } of measured) for (const line of list) {
@@ -50,7 +52,7 @@ export function workbook({ model, fileName, positions, elementsOf, version, now 
   const end = Math.max(2, lines.length + 1);
   for (const line of lines) if (line[7]?.f) line[7].f = line[7].f.replaceAll("@", openings.length + 1);
   const notes = [...model.notes.map((n) => ["Datei", "", "", n.text, ""]),
-    ...model.skipped.map((s) => ["Nicht gemessen", s.label, "", `${s.items.length} Bauteile ohne Geometrie (${s.type})`, s.items.map((i) => i.guid).slice(0, 50).join(" ")]),
+    ...model.skipped.map((s) => ["Nicht gemessen", s.label, "", `${s.items.length} × nicht gemessen: ${s.why} (${s.type})`, s.items.map((i) => i.guid).slice(0, 50).join(" ")]),
     ...model.elements.flatMap((e) => e.notes.map((n) => [n.serious ? "Wichtig" : "Hinweis", `${e.label} ${e.name}`, e.storey, n.text, e.guid]))];
   const used = new Set(measured.flatMap((m) => m.elements));
   const unused = model.elements.filter((e) => !used.has(e));
@@ -91,6 +93,18 @@ export function numberProblems(positions) {
     seen.add(p.nr);
   }
   return out;
+}
+
+/** The workbook adds up each position by its number, so no number may be empty or used twice. */
+export function doubleNumbers(positions) {
+  const seen = new Set(), out = new Set();
+  for (const p of positions) {
+    const key = String(p.nr).toLowerCase();
+    if (!key) out.add("Eine Position hat keine Nummer.");
+    else if (seen.has(key)) out.add(`Die Nummer ${p.nr} kommt mehrmals vor.`);
+    seen.add(key);
+  }
+  return [...out];
 }
 
 /** Draft bill of quantities with freely worded positions and without prices. */

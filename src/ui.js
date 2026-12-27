@@ -2,13 +2,14 @@
 import { Viewer } from "./viewer.js";
 import { drawSheet } from "./sketch.js";
 import { RULES, RULES_FOR, SIDES, compare, measureLine, measurePosition, round } from "./rules.js";
-import { approach, fmt, numberProblems, onlv, reason, ruleText, workbook } from "./export.js";
+import { approach, doubleNumbers, fmt, numberProblems, onlv, reason, ruleText, workbook } from "./export.js";
 import { groupElements, groupTitle, newPosition, suggest } from "./project.js";
+import { isZip, ifcFromZip } from "./unzip.js";
 
 /* global EMBED, VERSION */
 const $ = (id) => document.getElementById(id);
 const state = { model: null, fileName: "", groups: [], byKey: new Map(), positions: [], tab: "positions", position: null, element: null, pending: null };
-let viewer = null, worker = null;
+let viewer = null, worker = null, run = 0;
 
 // Names from the file only ever become text, never markup.
 function el(tag, props = {}, ...children) {
@@ -50,12 +51,15 @@ function screen(name) { for (const id of ["start", "busy", "work"]) $(id).hidden
 
 async function openIfc(bytes, fileName) {
   say("");
+  const mine = ++run;
   const before = state.model ? "work" : "start";
   $("busy-text").textContent = "Datei wird gelesen"; $("busy-bar").value = 0;
   screen("busy");
   const fail = (text) => { screen(before); say(`${fileName}: ${text}`); };
   try {
+    if (isZip(bytes)) bytes = await ifcFromZip(bytes);
     const wasm = await startWorker();
+    if (mine !== run) return;
     worker.onerror = (e) => fail(e.message || "Der Rechenteil ist abgestürzt.");
     worker.onmessage = ({ data }) => {
       if (data.type === "progress") { $("busy-text").textContent = data.text; $("busy-bar").value = data.share; }
@@ -72,7 +76,7 @@ async function openIfc(bytes, fileName) {
 
 function showModel(model, fileName) {
   const kept = state.pending || (state.model && state.touched ? state.positions : null);
-  Object.assign(state, { model, fileName, position: null, element: null, pending: null, touched: false });
+  Object.assign(state, { model, fileName, position: null, element: null, pending: null, touched: false, unsaved: false });
   state.groups = groupElements(model.elements);
   state.byKey = new Map(state.groups.map((g) => [g.key, g]));
   state.positions = suggest(state.groups);
@@ -80,7 +84,10 @@ function showModel(model, fileName) {
   document.title = `${fileName} – IFC-Ausmaß`;
   screen("work");
   try { viewer ??= new Viewer($("view"), pick); viewer.resize(); viewer.load(model.elements); }
-  catch { $("view").append(el("p", { class: "hint" }, "Die 3D-Ansicht braucht WebGL. Die Mengen funktionieren auch ohne.")); viewer = null; }
+  catch {
+    if (!$("no-webgl")) $("view").append(el("p", { class: "hint", id: "no-webgl" }, "Die 3D-Ansicht braucht WebGL. Die Mengen funktionieren auch ohne."));
+    viewer = null;
+  }
   if (kept) usePositions(kept);
   const alarm = model.notes.filter((n) => n.serious).map((n) => n.text).join(" ");
   if (alarm) say(alarm);
@@ -97,15 +104,15 @@ function usePositions(saved) {
     return { ...p, groups };
   });
   const used = new Set(list.flatMap((p) => p.groups)), fresh = state.groups.filter((g) => g.kind !== "other" && !used.has(g.key));
-  state.positions = list; state.touched = true;
+  state.positions = list; state.touched = true; state.unsaved = true;
   const parts = [`${list.length} ${list.length === 1 ? "Position" : "Positionen"} übernommen.`];
-  if (missing.length) parts.push(`Bei ${missing.join(", ")} fehlen Bauteile, die es in diesem Modell nicht mehr gibt.`);
+  if (missing.length) parts.push(`Bei ${missing.length > 8 ? `${missing.slice(0, 8).join(", ")} und ${missing.length - 8} weiteren` : missing.join(", ")} fehlen Bauteile, die es in diesem Modell nicht mehr gibt.`);
   if (fresh.length) parts.push(`${fresh.length} ${fresh.length === 1 ? "Bauteilgruppe hat" : "Bauteilgruppen haben"} noch keine Position (Reiter „Bauteile“).`);
   say(parts.join(" "), !missing.length && !fresh.length);
 }
 
 async function openFiles(files) {
-  const all = [...files], saved = all.find((f) => /\.json$/i.test(f.name)), ifc = all.find((f) => /\.ifc$/i.test(f.name)) || all.find((f) => f !== saved);
+  const all = [...files], saved = all.find((f) => /\.json$/i.test(f.name)), ifc = all.find((f) => /\.ifc(zip)?$/i.test(f.name)) || all.find((f) => f !== saved);
   if (saved) {
     try {
       const data = JSON.parse(await saved.text());
@@ -159,7 +166,7 @@ function renderList() {
     }
   } else {
     if (!notes.length && !state.model.skipped.length) list.append(el("p", {}, "Keine Auffälligkeiten gefunden."));
-    for (const s of state.model.skipped) list.append(el("div", { class: "item" }, el("span", { class: "name" }, `${s.items.length} × ${s.label}: keine Geometrie, nicht gemessen`)));
+    for (const s of state.model.skipped) list.append(el("div", { class: "item" }, el("span", { class: "name" }, `${s.items.length} × ${s.label}: ${s.why}, nicht gemessen`)));
     notes.sort((a, b) => (b.n.serious ? 1 : 0) - (a.n.serious ? 1 : 0));
     for (const { n, e } of notes.slice(0, 500)) list.append(el(e ? "button" : "div", { class: "item", onclick: e && (() => pick(e)) },
       el("span", { class: `name${n.serious ? " serious" : ""}` }, e ? `${e.label} ${e.name}` : "Datei"), el("span", { class: "sub" }, n.text)));
@@ -170,7 +177,7 @@ function renderList() {
 
 function addPosition(group) {
   const p = newPosition(state.positions, { ...group, kind: RULES_FOR[group.kind] ? group.kind : "body" });
-  state.positions.push(p); state.touched = true;
+  state.positions.push(p); state.touched = true; state.unsaved = true;
   selectTab("positions"); select(p);
 }
 
@@ -206,7 +213,7 @@ function renderView() {
 }
 
 function change(patch) {
-  Object.assign(state.position, patch); state.touched = true;
+  Object.assign(state.position, patch); state.touched = true; state.unsaved = true;
   renderList(); renderDetail(); renderView();
 }
 
@@ -219,7 +226,9 @@ function renderDetail() {
     return;
   }
   const elements = elementsOf(p), rule = RULES[p.rule], { lines, sum } = measurePosition(p, elements), other = compare(p, elements);
-  const kinds = [...new Set(p.groups.map((k) => state.byKey.get(k)?.kind))].filter(Boolean), allowed = RULES_FOR[kinds[0]] || RULES_FOR.body;
+  const kinds = [...new Set(p.groups.map((k) => state.byKey.get(k)?.kind))].filter(Boolean);
+  // Without any building part the kind is unknown: offer every rule, the saved one must stay visible.
+  const allowed = kinds.length ? RULES_FOR[kinds[0]] || RULES_FOR.body : Object.keys(RULES);
   const input = (label, node, cls = "") => el("label", { class: `field ${cls}` }, label, node);
   const taken = state.positions.some((q) => q !== p && q.nr === p.nr);
   box.append(...[el("div", { class: "fields" },
@@ -229,7 +238,7 @@ function renderDetail() {
       allowed.map((id) => el("option", { value: id, selected: id === p.rule }, RULES[id].label)))),
     rule.custom ? input("Grenze m²", el("input", { type: "number", min: 0, step: 0.1, value: p.limit, style: "width:84px", onchange: (e) => change({ limit: Math.max(0, Number(e.target.value) || 0) }) })) : null,
     rule.basis === "area" && kinds[0] === "wall" ? input("Wandseite", el("select", { onchange: (e) => change({ sides: e.target.value }) }, Object.entries(SIDES).map(([id, label]) => el("option", { value: id, selected: id === p.sides }, label)))) : null,
-    el("button", { class: "btn quiet", onclick: () => { state.positions = state.positions.filter((q) => q !== p); state.touched = true; select(state.positions[0] || null); } }, "Position löschen")),
+    el("button", { class: "btn quiet", onclick: () => { state.positions = state.positions.filter((q) => q !== p); state.touched = true; state.unsaved = true; select(state.positions[0] || null); } }, "Position löschen")),
   el("p", { class: "hint" }, rule.hint),
   taken || !/^\d\d\.\d\d\.\d\d$/.test(p.nr) ? el("p", { class: "hint flag" }, taken ? "Diese Nummer gibt es schon." : "Die Nummer braucht die Form 08.01.01.") : null,
   el("div", { class: "totals" }, el("span", { class: "main" }, fmt(sum, digits(p.rule)), el("small", {}, ` ${rule.unit}`)),
@@ -253,14 +262,16 @@ function renderDetail() {
 
 function choose(element) {
   const again = element === state.element;
+  const typing = document.activeElement?.tagName === "TR";
   state.element = element; renderDetail(); renderView();
+  if (typing) $("detail").querySelector('tr[aria-selected="true"]')?.focus({ preventScroll: true });
   if (again) viewer?.focus([element]);
 }
 
 function groupChooser(p, kind) {
-  const same = state.groups.filter((g) => g.kind === kind);
-  if (same.length < 2) return null;
-  return el("details", { open: state.chooser, ontoggle: (e) => { state.chooser = e.target.open; } }, el("summary", {}, "Welche Bauteile gehören zu dieser Position?"),
+  const same = state.groups.filter((g) => !kind || g.kind === kind);
+  if (kind && same.length < 2 && p.groups.length) return null;
+  return el("details", { open: state.chooser || !kind, ontoggle: (e) => { state.chooser = e.target.open; } }, el("summary", {}, "Welche Bauteile gehören zu dieser Position?"),
     same.map((g) => el("label", {}, el("input", { type: "checkbox", checked: p.groups.includes(g.key), onchange: (e) => change({ groups: e.target.checked ? [...p.groups, g.key] : p.groups.filter((k) => k !== g.key) }) }), ` ${groupTitle(g)} (${g.elements.length})`)));
 }
 
@@ -282,19 +293,28 @@ function download(content, name, type) {
   el("a", { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-const base = () => state.fileName.replace(/\.ifc$/i, "");
+const base = () => state.fileName.replace(/\.ifc(zip)?$/i, "");
+/** A position without building parts exports as 0. Say so instead of staying silent. */
+const emptyWarning = () => {
+  const empty = state.positions.filter((p) => !elementsOf(p).length).map((p) => p.nr);
+  return empty.length ? `Exportiert. Achtung, ohne Bauteile und daher mit Menge 0: ${empty.join(", ")}.` : "";
+};
 const job = () => ({ model: state.model, fileName: state.fileName, positions: [...state.positions].sort((a, b) => a.nr.localeCompare(b.nr)), elementsOf, version: VERSION });
 $("export-xlsx").onclick = () => {
   if (!state.positions.length) return say("Es gibt noch keine Position zum Exportieren.");
-  download(workbook(job()), `${base()}_Ausmass.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-  say("");
+  const problems = doubleNumbers(state.positions);
+  if (problems.length) return say(`Excel-Export geht noch nicht: ${problems.join(" ")}`);
+  try {
+    download(workbook(job()), `${base()}_Ausmass.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    say(emptyWarning());
+  } catch (error) { say(`Excel-Export fehlgeschlagen: ${error.message}`); }
 };
 $("export-onlv").onclick = () => {
   const problems = numberProblems(state.positions);
   if (problems.length) return say(`ONLV-Export geht noch nicht: ${problems.join(" ")}`);
-  try { download(onlv(job()), `${base()}.onlv`, "application/xml"); say(""); } catch (error) { say(error.message); }
+  try { download(onlv(job()), `${base()}.onlv`, "application/xml"); say(emptyWarning()); } catch (error) { say(error.message); }
 };
-$("save").onclick = () => download(JSON.stringify({ format: "ifc-ausmass", version: 1, positions: state.positions.map(({ nr, title, groups, rule, limit, sides }) => ({ nr, title, groups, rule, limit, sides })) }, null, 2), `${base()}_Positionen.json`, "application/json");
+$("save").onclick = () => { state.unsaved = false; download(JSON.stringify({ format: "ifc-ausmass", version: 1, positions: state.positions.map(({ nr, title, groups, rule, limit, sides }) => ({ nr, title, groups, rule, limit, sides })) }, null, 2), `${base()}_Positionen.json`, "application/json"); };
 
 /* ---------- start page ---------- */
 
@@ -321,7 +341,8 @@ $("picker").onchange = (e) => { openFiles(e.target.files); e.target.value = ""; 
 $("example").onclick = async () => openIfc(await (await unpack(EMBED.example)).arrayBuffer(), "musterhaus.ifc");
 for (const t of ["positions", "groups", "notes"]) $(`tab-${t}`).onclick = () => selectTab(t);
 $("home").onclick = () => viewer?.home();
-addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("dragging"); });
+// Only files: dragging selected text must not cover the window.
+addEventListener("dragover", (e) => { if (!e.dataTransfer.types.includes("Files")) return; e.preventDefault(); document.body.classList.add("dragging"); });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
 addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("dragging"); if (e.dataTransfer.files.length) openFiles(e.dataTransfer.files); });
-addEventListener("beforeunload", (e) => { if (state.touched) e.preventDefault(); });
+addEventListener("beforeunload", (e) => { if (state.unsaved) e.preventDefault(); });

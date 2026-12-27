@@ -29,7 +29,7 @@ self.onmessage = async ({ data }) => {
     for (const e of model.elements) { e.tris = shift(e.tris); for (const o of e.openings) o.tris = o.tris.map(shift); }
     self.postMessage({ type: "done", model }, moved);
   } catch (error) {
-    const memory = /memory|allocation|out of bounds/i.test(String(error?.message));
+    const memory = /memory|allocation|out of bounds|string length/i.test(String(error?.message));
     self.postMessage({ type: "error", text: memory ? "Das Modell ist zu groß für den Speicher des Browsers. Exportiere es geschoßweise." : String(error?.message || error) });
     api = null;
   }

@@ -33,7 +33,7 @@ Deine Datei bleibt auf deinem Computer. Das Programm darf keine Verbindung nach 
 
 ## Richtig exportieren
 
-Die Öffnungen müssen als eigene Objekte im IFC stehen. In **Archicad** passt der „Allgemeine Übersetzer IFC4“, **nicht** „IFC4 Reference View“: Dort fehlen sie, und IFC-Ausmaß warnt dich. Getestet ist es mit IFC2x3 und IFC4 als `.ifc`. IFC4x3 sollte gehen, ist aber ungetestet.
+Die Öffnungen müssen als eigene Objekte im IFC stehen. In **Archicad** passt der „Allgemeine Übersetzer IFC4“, **nicht** „IFC4 Reference View“: Dort fehlen sie, und IFC-Ausmaß warnt dich. Getestet ist es mit IFC2x3 und IFC4 als `.ifc`; gepackte `.ifcZIP` lassen sich auch öffnen. IFC4x3 sollte gehen, ist aber ungetestet.
 
 ## Wie genau ist es?
 
