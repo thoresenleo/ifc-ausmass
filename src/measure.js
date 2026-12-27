@@ -129,6 +129,17 @@ function readQuantities(step, ids, units) {
   return out;
 }
 
+/** Without the triangles that have a corner which is no number (damaged placements). */
+export function finiteTriangles(tris) {
+  if (tris.every(Number.isFinite)) return tris;
+  const out = [];
+  for (let i = 0; i < tris.length; i += 9) {
+    const t = tris.subarray(i, i + 9);
+    if (t.every(Number.isFinite)) out.push(...t);
+  }
+  return Float64Array.from(out);
+}
+
 /** World triangles of one product: metres, Z up. */
 function readBody(api, model, id) {
   let flat;
@@ -149,7 +160,8 @@ function readBody(api, model, id) {
       out[3 * k + 2] = m[1] * x + m[5] * y + m[9] * z + m[13];
     }
     geometry.delete?.();
-    if (out.length) { chunks.push(out); size += out.length; }
+    const clean = finiteTriangles(out);
+    if (clean.length) { chunks.push(clean); size += clean.length; }
     colour ??= [placed.color.x, placed.color.y, placed.color.z, placed.color.w];
   }
   flat.delete?.();
@@ -401,10 +413,9 @@ export function measureModel(api, bytes, progress = () => {}) {
   if (netModel < 0) throw new Error("Das Modell kann nicht geöffnet werden.");
   const hasVoids = rel.voids.size > 0;
   const grossModel = hasVoids ? api.OpenModel(step.without("IFCRELVOIDSELEMENT"), settings) : netModel;
-  const seen = new Map(), skipped = new Map();
+  const seen = new Map(), skipped = new Map(), failed = [];
   try {
-    list.forEach((id, index) => {
-      if (index % 25 === 0) progress("Bauteile werden gemessen", 0.1 + 0.9 * index / list.length);
+    const measureOne = (id) => {
       const a = step.args(id), type = step.type(id);
       const parent = rel.parentOf.get(id), parentKind = KINDS[step.type(parent)];
       const kind = KINDS[type] || (type === "IFCBUILDINGELEMENTPART" && (parentKind === "wall" || parentKind === "slab") ? parentKind : "other");
@@ -455,6 +466,15 @@ export function measureModel(api, bytes, progress = () => {}) {
         else seen.set(type + box, element);
       }
       model.elements.push(element);
+    };
+    list.forEach((id, index) => {
+      if (index % 25 === 0) progress("Bauteile werden gemessen", 0.1 + 0.9 * index / list.length);
+      try { measureOne(id); } catch (error) {
+        // Out of memory is a problem of the whole file, not of this element.
+        if (/memory|allocation|out of bounds|string length|abort/i.test(String(error?.message))) throw error;
+        const a = step.args(id);
+        failed.push({ id, type: step.type(id), guid: a[0] || "", name: a[2] || "", why: String(error?.message || error) });
+      }
     });
   } finally {
     if (grossModel !== netModel) api.CloseModel(grossModel);
@@ -465,7 +485,9 @@ export function measureModel(api, bytes, progress = () => {}) {
     for (const e of model.elements) e.notes = e.notes.filter((n) => n.code !== "no-storey");
     model.notes.push({ code: "no-storey", text: "Kein Bauteil ist einem Geschoß zugeordnet." });
   }
-  for (const [type, items] of skipped) model.skipped.push({ type, label: labelOf(type), items });
+  for (const [type, items] of skipped) model.skipped.push({ type, label: labelOf(type), why: "keine Geometrie", items });
+  for (const item of failed) model.skipped.push({ type: item.type, label: labelOf(item.type), why: "Fehler beim Messen", items: [item] });
+  if (failed.length) model.notes.push({ code: "failed", serious: true, text: `${failed.length} ${failed.length === 1 ? "Bauteil konnte" : "Bauteile konnten"} nicht gemessen werden und ${failed.length === 1 ? "fehlt" : "fehlen"} in den Mengen. Siehe „Hinweise“.` });
   progress("Fertig", 1);
   return model;
 }

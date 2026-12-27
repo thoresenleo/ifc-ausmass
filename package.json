@@ -1,6 +1,6 @@
 {
   "name": "ifc-ausmass",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Abrechnungsmengen nach ÖNORM-Regeln aus IFC-Modellen, offline im Browser",
   "type": "module",
   "license": "MIT",
