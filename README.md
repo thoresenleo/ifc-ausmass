@@ -1,5 +1,7 @@
 # IFC-Ausmaß
 
+[![CI](https://github.com/thoresenleo/ifc-ausmass/actions/workflows/ci.yml/badge.svg)](https://github.com/thoresenleo/ifc-ausmass/actions/workflows/ci.yml)
+
 **Abrechnungsmengen aus IFC-Modellen, mit „hohl für voll“.** Eine einzige HTML-Datei, die ohne Installation und ohne Internet läuft.
 
 [**Im Browser öffnen**](https://thoresenleo.github.io/ifc-ausmass/) oder [herunterladen](https://github.com/thoresenleo/ifc-ausmass/releases/latest) und doppelklicken.
